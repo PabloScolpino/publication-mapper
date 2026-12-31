@@ -1,0 +1,106 @@
+name: E2E
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Deployed URL to test, without changing any data there
+        required: true
+        default: https://publicationmapper.herokuapp.com
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    name: Smoke tests
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:9.6.15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pubmap_e2e
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 1s
+          --health-timeout 1s
+          --health-retries 10
+        ports: ['5432:5432']
+
+    env:
+      # Production mode, so that compiled assets are tested too.
+      RAILS_ENV: production
+      RAILS_SERVE_STATIC_FILES: 'true'
+      RAILS_LOG_TO_STDOUT: 'true'
+      SECRET_KEY_BASE: only-for-this-throwaway-server
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pubmap_e2e
+      # The public name of the image account, as in the live site's HTML. The keys are placeholders.
+      CLOUDINARY_NAME: hznv0oabt
+      CLOUDINARY_API_KEY: placeholder
+      CLOUDINARY_API_SECRET: placeholder
+      E2E_EMAIL: smoke@example.com
+      E2E_PASSWORD: smoke-password
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 2.6.6
+          bundler-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare the app
+        run: bundle exec rake db:schema:load assets:precompile
+      - name: Seed
+        run: bundle exec rails runner e2e/seed.rb
+      - name: Start the app
+        run: |
+          bundle exec puma -C config/puma.rb > puma.log 2>&1 &
+          curl --silent --show-error --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3000/
+      - name: Run smoke tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Show the app log
+        if: failure()
+        run: tail -n 200 puma.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+
+  deployed:
+    name: Smoke tests on a deployed URL
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      BASE_URL: ${{ inputs.base_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run smoke tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
