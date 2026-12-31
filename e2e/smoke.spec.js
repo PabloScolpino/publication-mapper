@@ -55,7 +55,8 @@ test('the map draws and has publications on it', async ({ page }) => {
   await expect(page.locator('#map .gm-style').first()).toBeVisible({ timeout: 30_000 });
   // Google shows this box when it rejects the API key, for example on a new domain.
   await expect(page.locator('.gm-err-container')).toHaveCount(0);
-  expect(await page.locator('#map script').first().textContent()).toContain('/publications/');
+  // Markers are drawn on a canvas, so look for their data in the page source instead.
+  expect(await (await page.request.get('/')).text()).toMatch(/\/publications\/\d+/);
 });
 
 test('a publication opens from the list, with its images', async ({ page }) => {
@@ -68,14 +69,13 @@ test('a publication opens from the list, with its images', async ({ page }) => {
   await expectImagesToLoad(page);
 });
 
-test('map marker icons load', async ({ page }) => {
-  await page.goto('/');
-  const script = await page.locator('#map script').first().textContent();
-  const urls = [...script.matchAll(/normal: ("https?:[^"]+")/g)].map((match) => JSON.parse(match[1]));
+test('map marker icons load', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  const urls = [...html.matchAll(/normal: ("https?:[^"]+")/g)].map((match) => JSON.parse(match[1]));
   // The default marker, plus at least one made from a tag's icon.
   expect(urls.length).toBeGreaterThan(1);
   for (const url of urls) {
-    const response = await page.request.get(url);
+    const response = await request.get(url);
     expect(response.status(), url).toBe(200);
     expect(response.headers()['content-type'], url).toMatch(/^image\//);
   }
