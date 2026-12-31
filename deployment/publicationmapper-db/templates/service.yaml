@@ -1,0 +1,15 @@
+# The app and the homelab restore Job connect to this name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: publicationmapper-db
+  labels:
+    {{- include "publicationmapper-db.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "publicationmapper-db.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

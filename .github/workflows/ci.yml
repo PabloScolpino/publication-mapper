@@ -10,7 +10,7 @@ jobs:
   tests:
     name: Tests
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04 # Ruby 2.6.6 is not available on newer images
 
     # Service containers to run with `container-job`
     services:
@@ -32,7 +32,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pubmap_test
       RAILS_ENV: test
-      CC_TEST_REPORTER_ID: ${{ secrets.CC_TEST_REPORTER_ID }}
 
     steps:
     - uses: actions/checkout@v2
@@ -43,7 +42,7 @@ jobs:
         ruby-version: 2.6.6
 
     - name: Ruby gem cache
-      uses: actions/cache@v1
+      uses: actions/cache@v4
       with:
         path: vendor/bundle
         key: ${{ runner.os }}-gems-${{ hashFiles('**/Gemfile.lock') }}
@@ -58,16 +57,5 @@ jobs:
     - name: Set up database
       run: bundle exec rake db:setup
 
-    - name: Code Climate before-build
-      run: |
-        curl -L https://codeclimate.com/downloads/test-reporter/test-reporter-latest-linux-amd64 > ./cc-test-reporter
-        chmod +x ./cc-test-reporter
-        ./cc-test-reporter before-build
-
     - name: Run tests
       run: bundle exec rspec
-
-    - name: Code Climate upload results
-      run: |
-        ./cc-test-reporter after-build
-

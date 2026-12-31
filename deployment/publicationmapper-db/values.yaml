@@ -1,0 +1,31 @@
+image:
+  repository: postgres
+  # The tag is informative: the digest decides. Not older than Heroku's Postgres 17, whose
+  # dump is loaded here.
+  tag: 17-trixie
+  digest: sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+  pullPolicy: IfNotPresent
+
+# Postgres superuser, which the app also connects as. The password is required. Both only
+# take effect while the data directory is empty: changing them later does not change the
+# role in an existing database.
+auth:
+  username: publicationmapper
+  password: ""
+
+database: publicationmapper_production
+
+storage:
+  className: local-path
+  size: 2Gi
+
+nodeSelector:
+  kubernetes.io/hostname: k3s-pub-2
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
