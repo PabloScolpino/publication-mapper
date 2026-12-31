@@ -68,17 +68,12 @@ test('a publication opens from the list, with its images', async ({ page }) => {
   await expectImagesToLoad(page);
 });
 
-test('tag icons load', async ({ page }) => {
-  await page.goto('/tags');
-  await expect(page.locator('table img').first()).toBeAttached();
-  await expectImagesToLoad(page);
-});
-
 test('map marker icons load', async ({ page }) => {
   await page.goto('/');
   const script = await page.locator('#map script').first().textContent();
   const urls = [...script.matchAll(/normal: ("https?:[^"]+")/g)].map((match) => JSON.parse(match[1]));
-  expect(urls.length).toBeGreaterThan(0);
+  // The default marker, plus at least one made from a tag's icon.
+  expect(urls.length).toBeGreaterThan(1);
   for (const url of urls) {
     const response = await page.request.get(url);
     expect(response.status(), url).toBe(200);
