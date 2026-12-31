@@ -1,5 +1,5 @@
 class PublicationsController < ApplicationController
-  before_action :authenticate_user!, only: [ :review ]
+  before_action :authenticate_user!, except: [ :index, :map, :show, :new, :create ]
   before_action :grab_publication, only: [ :update, :show, :edit, :approve, :revoke, :destroy]
   before_action :grab_publications, only: [ :index, :review, :map ]
   before_action :grab_map_options, only: [ :map ]
