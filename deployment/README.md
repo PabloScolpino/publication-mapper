@@ -9,6 +9,8 @@ The app runs on a k3s cluster, in two environments. Each is a GitHub environment
 
 Each namespace holds two Helm releases: `publicationmapper-db` (Postgres 17, one pod with a volume) and `publicationmapper` (a migration Job, then one web pod).
 
+CI builds the production image on every push to `master` and pushes it to `ghcr.io/pabloscolpino/publication-mapper`, tagged with the commit and `latest`. Deploys only look it up. CI also builds the development image, without pushing it.
+
 GitHub's own runners reach the cluster over WireGuard, one deploy at a time, with the shared action [`nbcasts/vpn-k8s-helm-deploy`](https://github.com/nbcasts/vpn-k8s-helm-deploy). The namespaces, the deploy account, the pull secret `ghcr-credentials` and the backups belong to the homelab repo, not to these charts.
 
 ## GitHub settings
