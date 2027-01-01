@@ -101,7 +101,7 @@ jobs:
       # Pinned to the commit of nbcasts/vpn-k8s-helm-deploy#1: `v1` refuses this
       # repository's name, because its owner has capitals.
       - name: Deploy over the VPN
-        uses: nbcasts/vpn-k8s-helm-deploy@6194368f571ec205d27f39e45163569d5812fd7a
+        uses: nbcasts/vpn-k8s-helm-deploy@ae3128b410f774b092a1d6f8bb45f427555e667a
         env:
           INGRESS_HOST: ${{ vars.INGRESS_HOST }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
