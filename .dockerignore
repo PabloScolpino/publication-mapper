@@ -1,3 +1,11 @@
 .env
 .env.sample
-
+.git
+.github
+coverage
+deployment
+e2e
+log/*
+node_modules
+tmp/*
+!log/.keep
