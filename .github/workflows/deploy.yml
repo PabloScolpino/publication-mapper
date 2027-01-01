@@ -51,19 +51,6 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      # Production runs the image that CI pushed for the tagged commit, as staging did.
-      - name: Put the version on the image
-        if: github.event_name == 'push'
-        env:
-          TAG: ${{ steps.checkout.outputs.commit }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
-          if ! docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$TAG"; then
-            echo "::error::No image for this commit: tag a commit of master whose CI is green"
-            exit 1
-          fi
-
       # This repository's logs are public. GitHub hides the secret itself, not the address in it.
       - name: Keep the cluster's address out of the log
         env:
@@ -89,8 +76,23 @@ jobs:
           github_token: ${{ github.token }}
           kubeconfig: ${{ secrets.KUBECONFIG }}
           kubeconfig_context: ${{ env.ENVIRONMENT }}-context
-          # Runs in deployment/. The action adds the image digest and the namespace.
-          helm_command: ../.github/scripts/helm-deploy.sh
+          # Runs in deployment/. The action adds the image digest and the namespace to the
+          # end, so to the app only: the database's chart pins its own image.
+          # --set-literal: a secret may hold commas.
+          helm_command: >-
+            helm upgrade --install --wait --timeout 10m publicationmapper-db ./publicationmapper-db
+            --namespace "publicationmapper-$ENVIRONMENT"
+            --set-literal "auth.password=$POSTGRES_PASSWORD"
+            &&
+            helm upgrade --install --wait --timeout 10m publicationmapper ./publicationmapper
+            --set "ingress.host=$INGRESS_HOST"
+            --set-literal "secrets.SECRET_KEY_BASE=$SECRET_KEY_BASE"
+            --set-literal "secrets.CLOUDINARY_NAME=$CLOUDINARY_NAME"
+            --set-literal "secrets.CLOUDINARY_API_KEY=$CLOUDINARY_API_KEY"
+            --set-literal "secrets.CLOUDINARY_API_SECRET=$CLOUDINARY_API_SECRET"
+            --set-literal "secrets.FACEBOOK_APP_ID=$FACEBOOK_APP_ID"
+            --set-literal "secrets.FACEBOOK_APP_SECRET=$FACEBOOK_APP_SECRET"
+            --set-literal "secrets.GOOGLE_API_KEY=$GOOGLE_API_KEY"
           helm_namespace: publicationmapper-${{ env.ENVIRONMENT }}
           vpn_wireguard_endpoint: ${{ secrets.WIREGUARD_ENDPOINT }}
           vpn_wireguard_endpoint_public_key: ${{ secrets.WIREGUARD_ENDPOINT_PUBLIC_KEY }}
@@ -98,3 +100,10 @@ jobs:
           vpn_wireguard_allowed_ips: ${{ secrets.WIREGUARD_ALLOWED_IPS }}
           vpn_wireguard_private_key: ${{ secrets.WIREGUARD_PRIVATE_KEY }}
           vpn_wireguard_preshared_key: ${{ secrets.WIREGUARD_PRESHARED_KEY }}
+
+      # Production runs the image that staging ran. The action has logged in to the registry.
+      - name: Put the version on the image
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ steps.checkout.outputs.commit }}
+        run: docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$TAG"
