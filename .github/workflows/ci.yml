@@ -127,3 +127,20 @@ jobs:
           push: false
           cache-from: type=gha,scope=development
           cache-to: type=gha,mode=max,scope=development
+
+  lint_charts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the charts
+        run: |
+          helm lint deployment/publicationmapper-db --set auth.password=x
+          helm lint deployment/publicationmapper --set image.digest=sha256:0 --set ingress.host=example.com \
+            --set secrets.SECRET_KEY_BASE=x,secrets.CLOUDINARY_NAME=x,secrets.CLOUDINARY_API_KEY=x \
+            --set secrets.CLOUDINARY_API_SECRET=x,secrets.FACEBOOK_APP_ID=x,secrets.FACEBOOK_APP_SECRET=x \
+            --set secrets.GOOGLE_API_KEY=x

@@ -1,0 +1,42 @@
+image:
+  repository: ghcr.io/pabloscolpino/publication-mapper
+  # Required: sha256:... of the image that the deploy workflow pushed.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Made by the homelab repo in each namespace.
+imagePullSecrets:
+  - name: ghcr-credentials
+
+nodeSelector:
+  kubernetes.io/hostname: k3s-pub-2
+
+# Empty: no Ingress, so nobody outside the cluster can open the app.
+ingress:
+  host: ""
+  className: traefik
+
+# Every one is required. DATABASE_URL comes from the Secret of publicationmapper-db.
+secrets:
+  SECRET_KEY_BASE: ""
+  CLOUDINARY_NAME: ""
+  CLOUDINARY_API_KEY: ""
+  CLOUDINARY_API_SECRET: ""
+  FACEBOOK_APP_ID: ""
+  FACEBOOK_APP_SECRET: ""
+  GOOGLE_API_KEY: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+migrate:
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 512Mi

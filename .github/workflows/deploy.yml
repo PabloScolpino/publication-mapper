@@ -1,0 +1,100 @@
+name: Deploy
+
+# master, once its CI is green -> staging. A `v*` tag on a commit that staging already
+# ran -> production. See deployment/README.md.
+#
+# Off until the repository variable DEPLOY_ENABLED is `true`.
+
+on:
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+    branches: [ master ]
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/pabloscolpino/publication-mapper
+
+jobs:
+  deploy:
+    # Nothing is built here: CI's build_docker_prod job pushed the image of this commit.
+    # `branches: [ master ]` alone also matches a fork's pull request from a branch named
+    # master: only pushes to this repository count.
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'push' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'push' && 'production' || 'staging' }}
+    # One at a time for both environments: they share one VPN client. `queue: max` keeps
+    # every waiting deploy. Cancelling one mid-flight would leave the Helm release locked.
+    concurrency:
+      group: homelab-deploy
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: write # puts the version tag on the image
+    env:
+      ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || 'staging' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      # Production runs the image that CI pushed for the tagged commit, as staging did.
+      - name: Put the version on the image
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ steps.checkout.outputs.commit }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          if ! docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$TAG"; then
+            echo "::error::No image for this commit: tag a commit of master whose CI is green"
+            exit 1
+          fi
+
+      # This repository's logs are public. GitHub hides the secret itself, not the address in it.
+      - name: Keep the cluster's address out of the log
+        env:
+          ALLOWED_IPS: ${{ secrets.WIREGUARD_ALLOWED_IPS }}
+        run: echo "::add-mask::${ALLOWED_IPS%%/*}"
+
+      # Pinned to a commit of the action's main, because the tag `v1` is older and refuses
+      # this repository's name: its owner has capitals.
+      - name: Deploy over the VPN
+        uses: nbcasts/vpn-k8s-helm-deploy@e0b637f22d7af07759784d0b95c44ff8092696ac
+        env:
+          INGRESS_HOST: ${{ vars.INGRESS_HOST }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SECRET_KEY_BASE: ${{ secrets.SECRET_KEY_BASE }}
+          CLOUDINARY_NAME: ${{ secrets.CLOUDINARY_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          FACEBOOK_APP_ID: ${{ secrets.FACEBOOK_APP_ID }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        with:
+          image_label: ${{ steps.checkout.outputs.commit }}
+          github_token: ${{ github.token }}
+          kubeconfig: ${{ secrets.KUBECONFIG }}
+          kubeconfig_context: ${{ env.ENVIRONMENT }}-context
+          # Runs in deployment/. The action adds the image digest and the namespace.
+          helm_command: ../.github/scripts/helm-deploy.sh
+          helm_namespace: publicationmapper-${{ env.ENVIRONMENT }}
+          vpn_wireguard_endpoint: ${{ secrets.WIREGUARD_ENDPOINT }}
+          vpn_wireguard_endpoint_public_key: ${{ secrets.WIREGUARD_ENDPOINT_PUBLIC_KEY }}
+          vpn_wireguard_ips: ${{ secrets.WIREGUARD_IPS }}
+          vpn_wireguard_allowed_ips: ${{ secrets.WIREGUARD_ALLOWED_IPS }}
+          vpn_wireguard_private_key: ${{ secrets.WIREGUARD_PRIVATE_KEY }}
+          vpn_wireguard_preshared_key: ${{ secrets.WIREGUARD_PRESHARED_KEY }}
