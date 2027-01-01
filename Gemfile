@@ -1,5 +1,6 @@
 source 'https://rubygems.org'
-ruby '2.6.6'
+# The lockfile and Heroku stay on 2.6.6; the Docker image has 2.6.10, the last 2.6.
+ruby '~> 2.6.6'
 
 # Bundle edge Rails instead: gem 'rails', github: 'rails/rails'
 gem 'rails', '~> 5.0.0'
